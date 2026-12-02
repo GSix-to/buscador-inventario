@@ -69,6 +69,15 @@
     font-size: 16px;
     padding: 14px 16px;
   }
+  .orden-selector {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .orden-selector label {
+    font-size: 13px;
+    color: var(--text-dim);
+  }
 
   main {
     max-width: 900px;
@@ -255,6 +264,18 @@
     <label for="sucursal">Sucursal:</label>
     <select id="sucursal"></select>
   </div>
+  <div class="orden-selector">
+    <label for="orden">Ordenar:</label>
+    <select id="orden">
+      <option value="relevancia">Relevancia</option>
+      <option value="sku-asc">SKU (A-Z)</option>
+      <option value="sku-desc">SKU (Z-A)</option>
+      <option value="cantidad-desc">Cantidad (mayor a menor)</option>
+      <option value="cantidad-asc">Cantidad (menor a mayor)</option>
+      <option value="precio-desc">Precio (mayor a menor)</option>
+      <option value="precio-asc">Precio (menor a mayor)</option>
+    </select>
+  </div>
   <div class="search-bar">
     <input type="text" id="q" placeholder="Busca por nombre, código o categoría..." autocomplete="off" />
   </div>
@@ -268,13 +289,17 @@
 <script>
 const API_BASE = ""; // mismo origen (FastAPI sirve el frontend)
 const sucursalSelect = document.getElementById("sucursal");
+const ordenSelect = document.getElementById("orden");
 const qInput = document.getElementById("q");
 const resultsEl = document.getElementById("results");
 const hintEl = document.getElementById("hint");
 
 const SUCURSAL_STORAGE_KEY = "unit_sucursal_activa";
+const ORDEN_STORAGE_KEY = "unit_orden_activo";
 
 let debounceTimer = null;
+let ultimosResultados = [];
+let ultimaQuery = "";
 
 async function init() {
   const res = await fetch(`${API_BASE}/api/sucursales`);
@@ -291,6 +316,15 @@ async function init() {
   sucursalSelect.addEventListener("change", () => {
     localStorage.setItem(SUCURSAL_STORAGE_KEY, sucursalSelect.value);
     if (qInput.value.trim()) doSearch();
+  });
+
+  const savedOrden = localStorage.getItem(ORDEN_STORAGE_KEY);
+  if (savedOrden) {
+    ordenSelect.value = savedOrden;
+  }
+  ordenSelect.addEventListener("change", () => {
+    localStorage.setItem(ORDEN_STORAGE_KEY, ordenSelect.value);
+    renderResultados();
   });
 
   qInput.addEventListener("input", () => {
@@ -333,6 +367,46 @@ function renderEscalas(escalas) {
   return `<div class="escalas">${chips}</div>`;
 }
 
+function normalizarUrl(url) {
+  const limpio = (url || "").trim();
+  if (!limpio) return "#";
+  // Si ya trae protocolo (http, https, ftp, etc.) lo dejamos tal cual.
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(limpio)) return limpio;
+  // Si no, asumimos que es un dominio/ruta sin protocolo y le agregamos https://
+  return "https://" + limpio;
+}
+
+function ordenarResultados(resultados, criterio) {
+  const copia = [...resultados];
+  switch (criterio) {
+    case "sku-asc":
+      return copia.sort((a, b) => a.sku.localeCompare(b.sku));
+    case "sku-desc":
+      return copia.sort((a, b) => b.sku.localeCompare(a.sku));
+    case "cantidad-desc":
+      return copia.sort((a, b) => (b.stock_sucursal || 0) - (a.stock_sucursal || 0));
+    case "cantidad-asc":
+      return copia.sort((a, b) => (a.stock_sucursal || 0) - (b.stock_sucursal || 0));
+    case "precio-desc":
+      return copia.sort((a, b) => (b.precio || 0) - (a.precio || 0));
+    case "precio-asc":
+      return copia.sort((a, b) => (a.precio || 0) - (b.precio || 0));
+    default:
+      return copia; // relevancia: orden tal cual lo devuelve el buscador
+  }
+}
+
+function renderResultados() {
+  if (!ultimosResultados || ultimosResultados.length === 0) {
+    if (ultimaQuery) {
+      resultsEl.innerHTML = `<div class="empty-state">Sin resultados para "${ultimaQuery}"</div>`;
+    }
+    return;
+  }
+  const ordenados = ordenarResultados(ultimosResultados, ordenSelect.value);
+  resultsEl.innerHTML = ordenados.map(renderCard).join("");
+}
+
 function renderCard(item) {
   const id = item.sku.replace(/[^a-zA-Z0-9]/g, "");
   return `
@@ -363,7 +437,7 @@ function renderCard(item) {
 
       <div class="actions-row">
         <button class="expand-btn" onclick="toggleOtras('${id}', '${item.sku}')">Ver stock en otras sucursales ▾</button>
-        ${item.link_info ? `<a class="link-info" href="${item.link_info}" target="_blank" rel="noopener">🔗 Ficha técnica / foto</a>` : ""}
+        ${item.link_info ? `<a class="link-info" href="${normalizarUrl(item.link_info)}" target="_blank" rel="noopener">🔗 Ficha técnica / foto</a>` : ""}
       </div>
       <div class="otras-sucursales" id="otras-${id}"></div>
     </div>
@@ -400,7 +474,9 @@ async function toggleOtras(id, sku) {
 
 async function doSearch() {
   const q = qInput.value.trim();
+  ultimaQuery = q;
   if (!q) {
+    ultimosResultados = [];
     resultsEl.innerHTML = "";
     hintEl.style.display = "block";
     return;
@@ -412,12 +488,14 @@ async function doSearch() {
   const res = await fetch(`${API_BASE}/api/search?q=${encodeURIComponent(q)}&sucursal=${encodeURIComponent(sucursal)}`);
   const data = await res.json();
 
-  if (!data.resultados || data.resultados.length === 0) {
+  ultimosResultados = data.resultados || [];
+
+  if (ultimosResultados.length === 0) {
     resultsEl.innerHTML = `<div class="empty-state">Sin resultados para "${q}"</div>`;
     return;
   }
 
-  resultsEl.innerHTML = data.resultados.map(renderCard).join("");
+  renderResultados();
 }
 
 init();
