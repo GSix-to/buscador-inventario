@@ -47,13 +47,25 @@ def fetch_rows():
     # get_all_records usa la primera fila como encabezados, igual que
     # csv.DictReader — así reutilizamos la misma lógica de build_from_rows.
     rows = worksheet.get_all_records()
-    return rows
+
+    ubicaciones_rows = None
+    if config.GOOGLE_SHEET_UBICACIONES_TAB:
+        try:
+            ubicaciones_ws = sheet.worksheet(config.GOOGLE_SHEET_UBICACIONES_TAB)
+            ubicaciones_rows = ubicaciones_ws.get_all_records()
+        except gspread.exceptions.WorksheetNotFound:
+            print(
+                f"Aviso: no encontré la pestaña '{config.GOOGLE_SHEET_UBICACIONES_TAB}' "
+                "— sigo sin datos de ubicación."
+            )
+
+    return rows, ubicaciones_rows
 
 
 def sync(db_path: str = None):
     db_path = db_path or str(Path(__file__).resolve().parent.parent / "data" / "inventario.db")
-    rows = fetch_rows()
-    resultado = build_from_rows(rows, db_path)
+    rows, ubicaciones_rows = fetch_rows()
+    resultado = build_from_rows(rows, db_path, ubicaciones_rows=ubicaciones_rows)
     return resultado
 
 

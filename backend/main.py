@@ -196,6 +196,12 @@ def row_to_dict(row, conn, sucursal: str):
     ).fetchone()
     stock = stock_row["cantidad"] if stock_row else 0
 
+    ubicacion_row = conn.execute(
+        "SELECT ubicacion FROM ubicaciones WHERE sku = ? AND sucursal = ?",
+        (row["sku"], sucursal),
+    ).fetchone()
+    ubicacion = ubicacion_row["ubicacion"] if ubicacion_row else None
+
     escalas = []
     for cant, precio in (
         (row["escala1_cant"], row["escala1_precio"]),
@@ -216,6 +222,7 @@ def row_to_dict(row, conn, sucursal: str):
         "stock_sucursal": stock,
         "sucursal": sucursal,
         "link_info": row["link_info"] or None,
+        "ubicacion": ubicacion,
     }
 
 

@@ -11,6 +11,15 @@ from pathlib import Path
 
 SUCURSALES = ["CENTRO", "ZACATENCO", "WAREHOUSE", "COPILCO", "GDL"]
 
+# La pestaña "Ubicaciones Sucursales" usa "GUADALAJARA" como nombre de
+# columna, pero el resto del sistema usa "GDL" — se traduce aquí.
+COLUMNA_UBICACION_A_SUCURSAL = {
+    "CENTRO": "CENTRO",
+    "COPILCO": "COPILCO",
+    "ZACATENCO": "ZACATENCO",
+    "GUADALAJARA": "GDL",
+}
+
 SCHEMA = """
 CREATE TABLE productos (
     sku TEXT PRIMARY KEY,
@@ -43,6 +52,13 @@ CREATE VIRTUAL TABLE productos_fts USING fts5(
     content='productos',
     content_rowid='rowid'
 );
+
+CREATE TABLE ubicaciones (
+    sku TEXT,
+    sucursal TEXT,
+    ubicacion TEXT,
+    PRIMARY KEY (sku, sucursal)
+);
 """
 
 
@@ -63,11 +79,15 @@ def to_int(value):
     return int(f) if f is not None else 0
 
 
-def build_from_rows(rows, db_path: str):
+def build_from_rows(rows, db_path: str, ubicaciones_rows=None):
     """
     rows: iterable de dicts con las mismas llaves que las columnas del
     inventario (SKU, DESCRIPCIÓN, CATEGORIA, PRECIO PW, ESCALA 1, ...,
     CENTRO, ZACATENCO, WAREHOUSE, COPILCO, GDL, Link UNIT, etc).
+
+    ubicaciones_rows: opcional, iterable de dicts de la pestaña
+    "Ubicaciones Sucursales" (SKU, CENTRO, COPILCO, ZACATENCO,
+    GUADALAJARA). Si se omite, la tabla de ubicaciones queda vacía.
 
     Reconstruye la base de datos completa desde cero (reemplaza el
     archivo si ya existía).
@@ -129,6 +149,24 @@ def build_from_rows(rows, db_path: str):
 
     conn.commit()
 
+    n_ubicaciones = 0
+    if ubicaciones_rows:
+        for row in ubicaciones_rows:
+            sku = (row.get("SKU") or "").strip()
+            if not sku:
+                continue
+            for columna, sucursal in COLUMNA_UBICACION_A_SUCURSAL.items():
+                valor = (row.get(columna) or "").strip()
+                if not valor:
+                    continue
+                cur.execute(
+                    "INSERT OR REPLACE INTO ubicaciones (sku, sucursal, ubicacion) "
+                    "VALUES (?,?,?)",
+                    (sku, sucursal, valor),
+                )
+                n_ubicaciones += 1
+        conn.commit()
+
     cur.execute(
         "INSERT INTO productos_fts (rowid, sku, descripcion, categoria) "
         "SELECT rowid, sku, descripcion, categoria FROM productos"
@@ -136,4 +174,9 @@ def build_from_rows(rows, db_path: str):
     conn.commit()
     conn.close()
 
-    return {"productos": n_productos, "filas_stock": n_stock, "db_path": str(db_path)}
+    return {
+        "productos": n_productos,
+        "filas_stock": n_stock,
+        "filas_ubicaciones": n_ubicaciones,
+        "db_path": str(db_path),
+    }

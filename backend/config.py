@@ -20,6 +20,13 @@ GOOGLE_SHEET_ID = os.environ.get("GOOGLE_SHEET_ID", "")
 # Nombre exacto de la pestaña con los datos de inventario
 GOOGLE_SHEET_TAB = os.environ.get("GOOGLE_SHEET_TAB", "Inventario")
 
+# Nombre exacto de la pestaña con las ubicaciones físicas por sucursal
+# (columnas: SKU, CENTRO, COPILCO, ZACATENCO, GUADALAJARA). Déjalo vacío
+# si no existe esa pestaña — el buscador simplemente no mostrará ubicación.
+GOOGLE_SHEET_UBICACIONES_TAB = os.environ.get(
+    "GOOGLE_SHEET_UBICACIONES_TAB", "Ubicaciones Sucursales"
+)
+
 # Ruta al archivo JSON de la cuenta de servicio de Google
 GOOGLE_SERVICE_ACCOUNT_FILE = os.environ.get(
     "GOOGLE_SERVICE_ACCOUNT_FILE",
