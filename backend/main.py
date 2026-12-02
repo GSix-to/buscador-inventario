@@ -232,6 +232,11 @@ def row_to_dict_all_sucursales(row, conn):
     ).fetchall()
     stock_por_sucursal = {s["sucursal"]: s["cantidad"] for s in stocks}
 
+    ubicaciones = conn.execute(
+        "SELECT sucursal, ubicacion FROM ubicaciones WHERE sku = ?", (row["sku"],)
+    ).fetchall()
+    ubicacion_por_sucursal = {u["sucursal"]: u["ubicacion"] for u in ubicaciones}
+
     escalas = []
     for cant, precio in (
         (row["escala1_cant"], row["escala1_precio"]),
@@ -250,6 +255,7 @@ def row_to_dict_all_sucursales(row, conn):
         "escalas": escalas,
         "oferta": bool(row["oferta"]),
         "stock_por_sucursal": stock_por_sucursal,
+        "ubicacion_por_sucursal": ubicacion_por_sucursal,
         "link_info": row["link_info"] or None,
     }
 
@@ -291,7 +297,7 @@ def detalle_producto(sku: str):
                       escala1_cant, escala1_precio,
                       escala2_cant, escala2_precio,
                       escala3_cant, escala3_precio,
-                      oferta
+                      oferta, link_info
                FROM productos WHERE sku = ?""",
             (sku,),
         ).fetchone()

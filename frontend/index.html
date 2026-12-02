@@ -379,9 +379,18 @@ async function toggleOtras(id, sku) {
   }
   if (!el.dataset.loaded) {
     const res = await fetch(`${API_BASE}/api/producto/${encodeURIComponent(sku)}`);
+    if (!res.ok) {
+      el.innerHTML = '<div class="otra-pill">No se pudo cargar</div>';
+      el.classList.add("open");
+      return;
+    }
     const data = await res.json();
+    const ubicaciones = data.ubicacion_por_sucursal || {};
     const pills = Object.entries(data.stock_por_sucursal || {})
-      .map(([suc, cant]) => `<div class="otra-pill">${suc}: <b>${cant}</b></div>`)
+      .map(([suc, cant]) => {
+        const ubic = ubicaciones[suc];
+        return `<div class="otra-pill">${suc}: <b>${cant}</b>${ubic ? ` · ${ubic}` : ""}</div>`;
+      })
       .join("");
     el.innerHTML = pills || '<div class="otra-pill">Sin datos</div>';
     el.dataset.loaded = "1";
