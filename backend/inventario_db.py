@@ -62,6 +62,15 @@ CREATE TABLE ubicaciones (
 """
 
 
+def to_str(value):
+    """Convierte a texto de forma segura. Google Sheets devuelve números
+    como int/float (no como texto, a diferencia de un CSV), así que no
+    podemos asumir que todo trae .strip() de fábrica."""
+    if value is None:
+        return ""
+    return str(value).strip()
+
+
 def to_float(value):
     if value is None:
         return None
@@ -104,15 +113,15 @@ def build_from_rows(rows, db_path: str, ubicaciones_rows=None):
     n_stock = 0
 
     for row in rows:
-        sku = (row.get("SKU") or "").strip()
+        sku = to_str(row.get("SKU"))
         if not sku:
             continue
-        descripcion = (row.get("DESCRIPCIÓN") or "").strip()
+        descripcion = to_str(row.get("DESCRIPCIÓN"))
         if not descripcion:
             continue
 
-        estatus = (row.get("Estatus") or "").strip()
-        categoria = (row.get("CATEGORIA") or "").strip()
+        estatus = to_str(row.get("Estatus"))
+        categoria = to_str(row.get("CATEGORIA"))
 
         cur.execute(
             """INSERT OR REPLACE INTO productos
@@ -125,7 +134,7 @@ def build_from_rows(rows, db_path: str, ubicaciones_rows=None):
                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (
                 sku,
-                (row.get("Código Álmacen") or "").strip(),
+                to_str(row.get("Código Álmacen")),
                 descripcion,
                 categoria,
                 estatus,
@@ -133,8 +142,8 @@ def build_from_rows(rows, db_path: str, ubicaciones_rows=None):
                 to_int(row.get("ESCALA 1")), to_float(row.get("PRECIO UNI 1")),
                 to_int(row.get("ESCALA 2")), to_float(row.get("PRECIO UNI 2")),
                 to_int(row.get("ESCALA 3")), to_float(row.get("PRECIO UNI 3")),
-                1 if (row.get("Ofertas") or "").strip() else 0,
-                (row.get("Link UNIT") or "").strip(),
+                1 if to_str(row.get("Ofertas")) else 0,
+                to_str(row.get("Link UNIT")),
             ),
         )
         n_productos += 1
@@ -152,11 +161,11 @@ def build_from_rows(rows, db_path: str, ubicaciones_rows=None):
     n_ubicaciones = 0
     if ubicaciones_rows:
         for row in ubicaciones_rows:
-            sku = (row.get("SKU") or "").strip()
+            sku = to_str(row.get("SKU"))
             if not sku:
                 continue
             for columna, sucursal in COLUMNA_UBICACION_A_SUCURSAL.items():
-                valor = (row.get(columna) or "").strip()
+                valor = to_str(row.get(columna))
                 if not valor:
                     continue
                 cur.execute(
