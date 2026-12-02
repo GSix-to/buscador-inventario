@@ -168,6 +168,27 @@ def fuzzy_search(q: str, limit: int):
     return skus
 
 
+def search_by_ubicacion(conn, q: str, sucursal: str, limit: int):
+    """Busca productos cuya ubicación física (en la sucursal activa)
+    contenga el texto buscado — p.ej. escribir 'Pasillo 3' encuentra
+    todo lo que esté ahí."""
+    rows = conn.execute(
+        """
+        SELECT p.sku, p.descripcion, p.categoria, p.estatus, p.precio_pw,
+               p.escala1_cant, p.escala1_precio,
+               p.escala2_cant, p.escala2_precio,
+               p.escala3_cant, p.escala3_precio,
+               p.oferta, p.link_info
+        FROM ubicaciones u
+        JOIN productos p ON p.sku = u.sku
+        WHERE u.sucursal = ? AND u.ubicacion LIKE ?
+        LIMIT ?
+        """,
+        (sucursal, f"%{q}%", limit),
+    ).fetchall()
+    return rows
+
+
 def fetch_products_by_sku(conn, skus):
     if not skus:
         return []
@@ -277,12 +298,23 @@ def buscar(
 
     conn = get_conn()
     try:
+        # Primero busca por nombre/código (FTS) y por ubicación física
+        # (ej. "Pasillo 3"), y combina ambos resultados.
         rows = fts_search(conn, q, limit)
+        skus_ya_incluidos = {r["sku"] for r in rows}
+        for r in search_by_ubicacion(conn, q, sucursal, limit):
+            if r["sku"] not in skus_ya_incluidos:
+                rows.append(r)
+                skus_ya_incluidos.add(r["sku"])
+
+        # Solo si lo anterior no encontró NADA, cae al modo tolerante a
+        # errores (fuzzy) — así una búsqueda de ubicación no se ahoga con
+        # coincidencias flojas de texto o números sueltos en la descripción.
         if not rows:
             skus = fuzzy_search(q, limit)
             rows = fetch_products_by_sku(conn, skus)
 
-        resultados = [row_to_dict(r, conn, sucursal) for r in rows]
+        resultados = [row_to_dict(r, conn, sucursal) for r in rows[:limit]]
         return {"query": q, "sucursal": sucursal, "resultados": resultados}
     finally:
         conn.close()
