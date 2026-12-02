@@ -9,3 +9,8 @@ venv/
 
 # Inventario fuente (puede contener datos sensibles; se maneja por fuera del repo)
 *.csv
+
+# Credenciales de Google (cuenta de servicio) y configuración local
+backend/credentials/
+backend/.env
+

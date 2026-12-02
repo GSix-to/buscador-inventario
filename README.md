@@ -12,16 +12,19 @@ precio y escalas de precio.
   de tecleo) y endpoints de API.
 - `frontend/index.html` — página de búsqueda (selector de sucursal + caja
   de búsqueda tipo autocompletar).
+- `backend/sync_sheets.py` — sincroniza directo desde Google Sheets usando
+  una cuenta de servicio (sin exportar/importar CSV a mano).
+- `backend/config.py` — lee la configuración (ID del Sheet, credenciales,
+  cada cuánto refrescar) desde variables de entorno o `backend/.env`.
 - `data/` — aquí vive `inventario.db` una vez generado. No se sube a git
-  (trae precios/stock reales); cada quien lo genera localmente con
-  `build_db.py`.
+  (trae precios/stock reales); cada quien lo genera localmente.
 
 ## Primera vez (clonar y preparar)
 
 ```bash
 git clone https://github.com/GSix-to/buscador-inventario.git
-cd buscador-inventario
-pip install fastapi uvicorn rapidfuzz python-multipart
+cd buscador-inventario/backend
+pip install -r requirements.txt
 ```
 
 Necesitas también el CSV del inventario (exportado del Google Sheet) en
@@ -59,7 +62,7 @@ base de datos de nuevo con `build_db.py` como arriba. Si solo cambió el
 frontend o lógica de búsqueda, con el `git pull` y reiniciar el servidor
 (`Ctrl+C` y volver a correr `uvicorn`) es suficiente.
 
-## Cómo actualizar el inventario (cuando cambia el Google Sheet)
+## Cómo actualizar el inventario — opción A: manual (CSV)
 
 1. Exporta la hoja "Inventario" como CSV (Archivo → Descargar → Valores
    separados por comas).
@@ -67,9 +70,60 @@ frontend o lógica de búsqueda, con el `git pull` y reiniciar el servidor
    correrlo").
 3. Reinicia el servidor.
 
-Más adelante esto se puede automatizar (ej. un script programado que jale
-el Sheet directo por la API de Google cada tantos minutos), pero por ahora
-el flujo manual es el más simple de verificar.
+## Cómo actualizar el inventario — opción B: automático (Google Sheets)
+
+Esto hace que el servidor se mantenga al día solo, sin exportar/importar
+nada nunca más.
+
+### 1. Crear credenciales de Google (una sola vez)
+
+1. Entra a [console.cloud.google.com](https://console.cloud.google.com),
+   crea (o usa) un proyecto.
+2. Habilita la **Google Sheets API** (buscador de la consola → "Google
+   Sheets API" → Habilitar).
+3. Ve a **APIs y servicios → Credenciales → Crear credenciales → Cuenta
+   de servicio**. Dale cualquier nombre, no necesita roles especiales.
+4. Dentro de la cuenta de servicio, pestaña **Claves → Agregar clave →
+   Crear clave nueva → JSON**. Se descarga un archivo `.json`.
+5. Copia ese archivo a `backend/credentials/service_account.json` (crea
+   la carpeta `credentials` si no existe — está en `.gitignore`, nunca
+   se sube a git).
+6. Abre el `.json` y copia el valor de `client_email`.
+7. En tu Google Sheet, botón **Compartir** → pega ese correo → dale rol
+   **Lector**.
+
+### 2. Configurar el proyecto
+
+Copia `backend/.env.example` como `backend/.env` y llena:
+
+```
+GOOGLE_SHEET_ID=<el id que está en la URL del Sheet, entre /d/ y /edit>
+GOOGLE_SHEET_TAB=Inventario   <- nombre exacto de la pestaña con los datos
+SHEET_SYNC_INTERVAL_MINUTES=10
+```
+
+### 3. Probarlo
+
+```bash
+cd backend
+python sync_sheets.py
+```
+
+Si todo está bien configurado, imprime `Productos cargados: ...`. Si da
+error, el mensaje dice exactamente qué falta (archivo de credenciales,
+GOOGLE_SHEET_ID, permisos del Sheet, etc).
+
+### 4. Dejarlo automático
+
+Con `GOOGLE_SHEET_ID` configurado, el servidor (`uvicorn main:app ...`)
+sincroniza solo cada `SHEET_SYNC_INTERVAL_MINUTES` minutos al arrancar —
+no hace falta correr nada más a mano. Para forzar un refresco inmediato
+sin esperar, o para revisar cuándo fue el último:
+
+```
+POST http://localhost:8000/api/sync-ahora   (fuerza un refresco ya)
+GET  http://localhost:8000/api/estado        (último éxito/error)
+```
 
 ## Decisiones de diseño (para revisar)
 

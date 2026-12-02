@@ -8,7 +8,10 @@ Endpoints:
     GET /api/sucursales        -> lista de sucursales disponibles
     GET /api/search?q=...&sucursal=... -> resultados de búsqueda
 """
+import asyncio
+import datetime
 import sqlite3
+import traceback
 from pathlib import Path
 
 from fastapi import FastAPI, Query
@@ -17,11 +20,22 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from rapidfuzz import fuzz, process
 
+import config
+
 BASE_DIR = Path(__file__).resolve().parent
 DB_PATH = BASE_DIR.parent / "data" / "inventario.db"
 FRONTEND_DIR = BASE_DIR.parent / "frontend"
 
 SUCURSALES = ["CENTRO", "ZACATENCO", "WAREHOUSE", "COPILCO", "GDL"]
+
+# Estado del último refresco automático desde Google Sheets (para /api/estado)
+sync_status = {
+    "habilitado": bool(config.GOOGLE_SHEET_ID),
+    "ultimo_intento": None,
+    "ultimo_exito": None,
+    "ultimo_error": None,
+    "productos": None,
+}
 
 app = FastAPI(title="Buscador de Inventario - Sucursales UNIT")
 
@@ -40,7 +54,69 @@ def get_conn():
 
 
 # Cache simple en memoria de (sku, descripcion) para el fallback fuzzy.
+# Se invalida cada vez que se sincroniza con Google Sheets.
 _catalog_cache = None
+
+
+def invalidar_cache_catalogo():
+    global _catalog_cache
+    _catalog_cache = None
+
+
+def sincronizar_desde_sheets():
+    """Ejecuta sync_sheets.sync() y actualiza sync_status. Lanza si falla."""
+    import sync_sheets  # import diferido: si gspread no está instalado,
+    # el servidor sigue funcionando sin el refresco automático.
+
+    sync_status["ultimo_intento"] = datetime.datetime.now().isoformat()
+    resultado = sync_sheets.sync(str(DB_PATH))
+    sync_status["ultimo_exito"] = sync_status["ultimo_intento"]
+    sync_status["ultimo_error"] = None
+    sync_status["productos"] = resultado["productos"]
+    invalidar_cache_catalogo()
+    return resultado
+
+
+async def loop_refresco_automatico():
+    intervalo = config.SHEET_SYNC_INTERVAL_MINUTES * 60
+    while True:
+        try:
+            await asyncio.to_thread(sincronizar_desde_sheets)
+            print(f"[sync_sheets] OK — productos: {sync_status['productos']}")
+        except Exception as e:
+            sync_status["ultimo_error"] = str(e)
+            print(f"[sync_sheets] ERROR: {e}")
+            traceback.print_exc()
+        await asyncio.sleep(intervalo)
+
+
+@app.on_event("startup")
+async def iniciar_refresco_automatico():
+    if config.GOOGLE_SHEET_ID:
+        asyncio.create_task(loop_refresco_automatico())
+        print(
+            f"[sync_sheets] Refresco automático activado cada "
+            f"{config.SHEET_SYNC_INTERVAL_MINUTES} min."
+        )
+    else:
+        print(
+            "[sync_sheets] GOOGLE_SHEET_ID no configurado — el servidor usa "
+            "la base de datos local tal cual, sin sincronizar con Sheets."
+        )
+
+
+@app.get("/api/estado")
+def estado_sincronizacion():
+    return sync_status
+
+
+@app.post("/api/sync-ahora")
+async def sincronizar_ahora():
+    try:
+        resultado = await asyncio.to_thread(sincronizar_desde_sheets)
+        return {"ok": True, "resultado": resultado}
+    except Exception as e:
+        return {"ok": False, "error": str(e)}
 
 
 def get_catalog():
