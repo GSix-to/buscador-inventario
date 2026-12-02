@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Buscador de Inventario - UNIT</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #171a21;
+    --panel-2: #1f232c;
+    --border: #2a2f3a;
+    --text: #e8eaed;
+    --text-dim: #9aa0ab;
+    --accent: #4f8cff;
+    --accent-2: #2bd576;
+    --danger: #ff5c5c;
+    --warn: #ffb020;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+  }
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    padding: 14px 20px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+  }
+  header h1 {
+    font-size: 18px;
+    margin: 0;
+    white-space: nowrap;
+  }
+  .sucursal-selector {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+  }
+  .sucursal-selector label {
+    font-size: 13px;
+    color: var(--text-dim);
+  }
+  select, input[type="text"] {
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 9px 12px;
+    font-size: 14px;
+  }
+  select:focus, input:focus { outline: 2px solid var(--accent); }
+
+  .search-bar {
+    width: 100%;
+  }
+  .search-bar input {
+    width: 100%;
+    font-size: 16px;
+    padding: 14px 16px;
+  }
+
+  main {
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 16px 20px 60px;
+  }
+
+  .hint {
+    color: var(--text-dim);
+    font-size: 13px;
+    margin: 6px 2px 18px;
+  }
+
+  .result-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 16px;
+    margin-bottom: 10px;
+  }
+  .result-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .result-main {
+    flex: 1;
+    min-width: 0;
+  }
+  .result-sku {
+    font-size: 12px;
+    color: var(--text-dim);
+    font-family: monospace;
+  }
+  .result-desc {
+    font-size: 15px;
+    font-weight: 600;
+    margin: 2px 0 4px;
+  }
+  .result-cat {
+    font-size: 12px;
+    color: var(--text-dim);
+  }
+  .result-price-block {
+    text-align: right;
+    white-space: nowrap;
+  }
+  .result-price {
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--accent);
+  }
+  .badge-oferta {
+    display: inline-block;
+    background: var(--warn);
+    color: #1a1400;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 6px;
+    margin-left: 6px;
+    vertical-align: middle;
+  }
+
+  .stock-row {
+    margin-top: 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .stock-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .stock-ok { background: rgba(43,213,118,0.15); color: var(--accent-2); }
+  .stock-low { background: rgba(255,176,32,0.15); color: var(--warn); }
+  .stock-none { background: rgba(255,92,92,0.15); color: var(--danger); }
+
+  .escalas {
+    margin-top: 10px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .escala-chip {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 5px 10px;
+    font-size: 12.5px;
+    color: var(--text-dim);
+  }
+  .escala-chip b { color: var(--text); }
+
+  .expand-btn {
+    margin-top: 10px;
+    background: none;
+    border: none;
+    color: var(--accent);
+    font-size: 13px;
+    cursor: pointer;
+    padding: 4px 0;
+  }
+  .actions-row {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .link-info {
+    margin-top: 10px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--accent);
+    font-size: 13px;
+    text-decoration: none;
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    border-radius: 8px;
+    padding: 6px 12px;
+  }
+  .link-info:hover { border-color: var(--accent); }
+  .otras-sucursales {
+    margin-top: 10px;
+    border-top: 1px dashed var(--border);
+    padding-top: 10px;
+    display: none;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .otras-sucursales.open { display: flex; }
+  .otra-pill {
+    font-size: 12px;
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 5px 10px;
+    color: var(--text-dim);
+  }
+  .otra-pill b { color: var(--text); }
+
+  .empty-state, .loading-state {
+    text-align: center;
+    color: var(--text-dim);
+    padding: 60px 20px;
+    font-size: 14px;
+  }
+
+  .estatus-flag {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 6px;
+    border-radius: 6px;
+    margin-left: 6px;
+  }
+  .estatus-agotado, .estatus-outofstock { background: rgba(255,92,92,0.15); color: var(--danger); }
+  .estatus-descontinuado { background: rgba(154,160,171,0.15); color: var(--text-dim); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🔎 Buscador UNIT</h1>
+  <div class="sucursal-selector">
+    <label for="sucursal">Sucursal:</label>
+    <select id="sucursal"></select>
+  </div>
+  <div class="search-bar">
+    <input type="text" id="q" placeholder="Busca por nombre, código o categoría..." autocomplete="off" />
+  </div>
+</header>
+
+<main>
+  <div class="hint" id="hint">Escribe para buscar. El stock mostrado es solo de la sucursal seleccionada.</div>
+  <div id="results"></div>
+</main>
+
+<script>
+const API_BASE = ""; // mismo origen (FastAPI sirve el frontend)
+const sucursalSelect = document.getElementById("sucursal");
+const qInput = document.getElementById("q");
+const resultsEl = document.getElementById("results");
+const hintEl = document.getElementById("hint");
+
+const SUCURSAL_STORAGE_KEY = "unit_sucursal_activa";
+
+let debounceTimer = null;
+
+async function init() {
+  const res = await fetch(`${API_BASE}/api/sucursales`);
+  const data = await res.json();
+  sucursalSelect.innerHTML = data.sucursales
+    .map(s => `<option value="${s}">${s}</option>`)
+    .join("");
+
+  const saved = localStorage.getItem(SUCURSAL_STORAGE_KEY);
+  if (saved && data.sucursales.includes(saved)) {
+    sucursalSelect.value = saved;
+  }
+
+  sucursalSelect.addEventListener("change", () => {
+    localStorage.setItem(SUCURSAL_STORAGE_KEY, sucursalSelect.value);
+    if (qInput.value.trim()) doSearch();
+  });
+
+  qInput.addEventListener("input", () => {
+    clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(doSearch, 200);
+  });
+
+  qInput.focus();
+}
+
+function stockClass(stock) {
+  if (stock <= 0) return "stock-none";
+  if (stock <= 5) return "stock-low";
+  return "stock-ok";
+}
+
+function stockLabel(stock) {
+  if (stock <= 0) return "Sin existencia aquí";
+  return `${stock} pzas en esta sucursal`;
+}
+
+function estatusBadge(estatus) {
+  const e = (estatus || "").toUpperCase();
+  if (e === "AGOTADO") return `<span class="estatus-flag estatus-agotado">AGOTADO</span>`;
+  if (e === "OUT OF STOCK") return `<span class="estatus-flag estatus-outofstock">SIN STOCK</span>`;
+  if (e === "DESCONTINUADO") return `<span class="estatus-flag estatus-descontinuado">DESCONTINUADO</span>`;
+  return "";
+}
+
+function money(v) {
+  if (v === null || v === undefined) return "-";
+  return "$" + Number(v).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function renderEscalas(escalas) {
+  if (!escalas || escalas.length === 0) return "";
+  const chips = escalas
+    .map(e => `<div class="escala-chip">${e.desde}+ pzas: <b>${money(e.precio)}</b></div>`)
+    .join("");
+  return `<div class="escalas">${chips}</div>`;
+}
+
+function renderCard(item) {
+  const id = item.sku.replace(/[^a-zA-Z0-9]/g, "");
+  return `
+    <div class="result-card">
+      <div class="result-top">
+        <div class="result-main">
+          <div class="result-sku">${item.sku}</div>
+          <div class="result-desc">
+            ${item.descripcion}
+            ${item.oferta ? '<span class="badge-oferta">OFERTA</span>' : ""}
+            ${estatusBadge(item.estatus)}
+          </div>
+          <div class="result-cat">${item.categoria || ""}</div>
+        </div>
+        <div class="result-price-block">
+          <div class="result-price">${money(item.precio)}</div>
+        </div>
+      </div>
+
+      <div class="stock-row">
+        <span class="stock-pill ${stockClass(item.stock_sucursal)}">
+          ${stockLabel(item.stock_sucursal)}
+        </span>
+      </div>
+
+      ${renderEscalas(item.escalas)}
+
+      <div class="actions-row">
+        <button class="expand-btn" onclick="toggleOtras('${id}', '${item.sku}')">Ver stock en otras sucursales ▾</button>
+        ${item.link_info ? `<a class="link-info" href="${item.link_info}" target="_blank" rel="noopener">🔗 Ficha técnica / foto</a>` : ""}
+      </div>
+      <div class="otras-sucursales" id="otras-${id}"></div>
+    </div>
+  `;
+}
+
+async function toggleOtras(id, sku) {
+  const el = document.getElementById(`otras-${id}`);
+  const isOpen = el.classList.contains("open");
+  if (isOpen) {
+    el.classList.remove("open");
+    return;
+  }
+  if (!el.dataset.loaded) {
+    const res = await fetch(`${API_BASE}/api/producto/${encodeURIComponent(sku)}`);
+    const data = await res.json();
+    const pills = Object.entries(data.stock_por_sucursal || {})
+      .map(([suc, cant]) => `<div class="otra-pill">${suc}: <b>${cant}</b></div>`)
+      .join("");
+    el.innerHTML = pills || '<div class="otra-pill">Sin datos</div>';
+    el.dataset.loaded = "1";
+  }
+  el.classList.add("open");
+}
+
+async function doSearch() {
+  const q = qInput.value.trim();
+  if (!q) {
+    resultsEl.innerHTML = "";
+    hintEl.style.display = "block";
+    return;
+  }
+  hintEl.style.display = "none";
+  resultsEl.innerHTML = `<div class="loading-state">Buscando...</div>`;
+
+  const sucursal = sucursalSelect.value;
+  const res = await fetch(`${API_BASE}/api/search?q=${encodeURIComponent(q)}&sucursal=${encodeURIComponent(sucursal)}`);
+  const data = await res.json();
+
+  if (!data.resultados || data.resultados.length === 0) {
+    resultsEl.innerHTML = `<div class="empty-state">Sin resultados para "${q}"</div>`;
+    return;
+  }
+
+  resultsEl.innerHTML = data.resultados.map(renderCard).join("");
+}
+
+init();
+</script>
+</body>
+</html>

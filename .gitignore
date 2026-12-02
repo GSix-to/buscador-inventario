@@ -1,0 +1,11 @@
+# Base de datos generada (contiene precios/stock reales, no va al repo)
+data/*.db
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Inventario fuente (puede contener datos sensibles; se maneja por fuera del repo)
+*.csv
