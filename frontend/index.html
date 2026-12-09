@@ -78,6 +78,45 @@
     font-size: 13px;
     color: var(--text-dim);
   }
+  .search-bar {
+    position: relative;
+  }
+  .search-bar .clear-btn {
+    position: absolute;
+    right: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+    background: none;
+    border: none;
+    color: var(--text-dim);
+    font-size: 18px;
+    line-height: 1;
+    cursor: pointer;
+    padding: 6px;
+    display: none;
+  }
+  .search-bar .clear-btn.visible { display: block; }
+  .search-bar .clear-btn:hover { color: var(--text); }
+  .sync-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 9px 12px;
+    font-size: 13px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .sync-btn:hover { border-color: var(--accent); }
+  .sync-btn:disabled { opacity: 0.6; cursor: default; }
+  .sync-btn .spin {
+    display: inline-block;
+    animation: spin 1s linear infinite;
+  }
+  @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 
   main {
     max-width: 900px;
@@ -278,7 +317,11 @@
   </div>
   <div class="search-bar">
     <input type="text" id="q" placeholder="Busca por nombre, código o categoría..." autocomplete="off" />
+    <button type="button" class="clear-btn" id="clearBtn" title="Limpiar búsqueda">✕</button>
   </div>
+  <button type="button" class="sync-btn" id="syncBtn" title="Actualizar inventario ahora desde Google Sheets">
+    <span id="syncIcon">🔄</span> Actualizar inventario
+  </button>
 </header>
 
 <main>
@@ -293,6 +336,9 @@ const ordenSelect = document.getElementById("orden");
 const qInput = document.getElementById("q");
 const resultsEl = document.getElementById("results");
 const hintEl = document.getElementById("hint");
+const clearBtn = document.getElementById("clearBtn");
+const syncBtn = document.getElementById("syncBtn");
+const syncIcon = document.getElementById("syncIcon");
 
 const SUCURSAL_STORAGE_KEY = "unit_sucursal_activa";
 const ORDEN_STORAGE_KEY = "unit_orden_activo";
@@ -328,11 +374,52 @@ async function init() {
   });
 
   qInput.addEventListener("input", () => {
+    clearBtn.classList.toggle("visible", qInput.value.length > 0);
     clearTimeout(debounceTimer);
     debounceTimer = setTimeout(doSearch, 200);
   });
 
+  clearBtn.addEventListener("click", () => {
+    qInput.value = "";
+    clearBtn.classList.remove("visible");
+    ultimosResultados = [];
+    ultimaQuery = "";
+    resultsEl.innerHTML = "";
+    hintEl.style.display = "block";
+    qInput.focus();
+  });
+
+  syncBtn.addEventListener("click", actualizarInventarioManual);
+
   qInput.focus();
+}
+
+async function actualizarInventarioManual() {
+  syncBtn.disabled = true;
+  syncIcon.classList.add("spin");
+  syncBtn.lastChild.textContent = " Actualizando...";
+  try {
+    const res = await fetch(`${API_BASE}/api/sync-ahora`, { method: "POST" });
+    const data = await res.json();
+    if (!res.ok || data.error) {
+      alert("No se pudo actualizar: " + (data.error || "error desconocido"));
+    } else {
+      // Si hay una búsqueda activa, la repetimos para reflejar los datos nuevos.
+      if (qInput.value.trim()) {
+        await doSearch();
+      }
+      syncBtn.lastChild.textContent = " ¡Actualizado!";
+      setTimeout(() => { syncBtn.lastChild.textContent = " Actualizar inventario"; }, 2000);
+    }
+  } catch (e) {
+    alert("No se pudo conectar con el servidor para actualizar.");
+  } finally {
+    syncIcon.classList.remove("spin");
+    syncBtn.disabled = false;
+    if (syncBtn.lastChild.textContent.trim() === "Actualizando...") {
+      syncBtn.lastChild.textContent = " Actualizar inventario";
+    }
+  }
 }
 
 function stockClass(stock) {
